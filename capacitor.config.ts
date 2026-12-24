@@ -23,6 +23,7 @@ const config: CapacitorConfig = {
   webDir: "capacitor-shell",
   server: {
     url: serverUrl,
+    errorPath: "index.html",
     cleartext: isLocalHttp,
     androidScheme: isLocalHttp ? "http" : "https",
     iosScheme: "capacitor",

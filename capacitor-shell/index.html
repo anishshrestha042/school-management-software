@@ -12,31 +12,131 @@
       display: flex;
       align-items: center;
       justify-content: center;
-      background: #1e3a5f;
+      background: linear-gradient(160deg, #1E3A5F 0%, #0F233D 100%);
       color: #fff;
       padding: 24px;
+    }
+    .card {
+      width: 100%;
+      max-width: 390px;
+      background: rgba(255, 255, 255, 0.08);
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      border-radius: 20px;
+      padding: 28px 22px;
+      backdrop-filter: blur(12px);
       text-align: center;
     }
-    .wrap { max-width: 360px; }
-    h1 { font-size: 24px; font-weight: 700; margin-bottom: 8px; }
-    p { font-size: 14px; opacity: 0.85; line-height: 1.5; margin-bottom: 16px; }
-    button {
-      background: #f59e0b;
-      color: #0f172a;
+    .logo {
+      width: 68px;
+      height: 68px;
+      margin: 0 auto 14px;
+      border-radius: 18px;
+      background: #fff;
+      color: #1E3A5F;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 32px;
+      box-shadow: 0 8px 24px rgba(0,0,0,0.22);
+    }
+    h1 { font-size: 22px; font-weight: 700; margin-bottom: 6px; }
+    .sub { font-size: 13px; opacity: 0.85; line-height: 1.5; margin-bottom: 18px; }
+    .label {
+      display: block;
+      text-align: left;
+      font-size: 11px;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      opacity: 0.8;
+      margin-bottom: 6px;
+    }
+    input {
+      width: 100%;
+      padding: 12px 14px;
+      border-radius: 10px;
+      border: 1px solid rgba(255,255,255,0.25);
+      background: rgba(15, 23, 42, 0.55);
+      color: #fff;
+      font-size: 14px;
+      outline: none;
+      margin-bottom: 12px;
+    }
+    input::placeholder { color: rgba(255,255,255,0.45); }
+    .btn {
+      width: 100%;
       border: none;
       border-radius: 10px;
-      padding: 12px 24px;
-      font-weight: 700;
+      padding: 12px 16px;
       font-size: 14px;
+      font-weight: 700;
       cursor: pointer;
+      margin-bottom: 8px;
+    }
+    .btn-primary { background: #F59E0B; color: #0F172A; }
+    .btn-secondary {
+      background: rgba(255,255,255,0.12);
+      color: #fff;
+      border: 1px solid rgba(255,255,255,0.2);
+    }
+    .hint {
+      margin-top: 12px;
+      font-size: 11px;
+      opacity: 0.72;
+      line-height: 1.45;
     }
   </style>
 </head>
 <body>
-  <div class="wrap">
+  <div class="card">
+    <div class="logo">🎓</div>
     <h1>ShikshaHub</h1>
-    <p>Unable to connect to the ShikshaHub server. Check your internet connection and tap retry.</p>
-    <button onclick="location.reload()">Retry</button>
+    <p class="sub">
+      Could not reach the ShikshaHub server.<br />
+      सर्भरसँग जडान हुन सकेन। कृपया लाइभ URL प्रविष्ट गर्नुहोस्।
+    </p>
+    <label class="label" for="serverUrl">Server URL (HTTPS or Local Wi-Fi)</label>
+    <input
+      id="serverUrl"
+      type="url"
+      placeholder="https://your-school-app.vercel.app"
+      autocomplete="url"
+    />
+    <button class="btn btn-primary" onclick="connectServer()">Connect to ShikshaHub</button>
+    <button class="btn btn-secondary" onclick="retryDefault()">Retry Default Server</button>
+    <p class="hint">
+      Tip: Deploy your ShikshaHub web app (Vercel / Railway / Render) and paste its
+      HTTPS URL above, or enter your local PC URL on the same Wi-Fi (e.g.
+      <code>http://192.168.1.76:3000</code>).
+    </p>
   </div>
+
+  <script>
+    const input = document.getElementById("serverUrl");
+    const saved = localStorage.getItem("shikshahub_server_url");
+    if (saved) input.value = saved;
+
+    function connectServer() {
+      let url = (input.value || "").trim().replace(/\/+$/, "");
+      if (!url) {
+        alert("Please enter your ShikshaHub server URL.");
+        return;
+      }
+      if (!/^https?:\/\//i.test(url)) {
+        url = "https://" + url;
+      }
+      localStorage.setItem("shikshahub_server_url", url);
+      window.location.href = url + "/login";
+    }
+
+    function retryDefault() {
+      const target = localStorage.getItem("shikshahub_server_url");
+      if (target) {
+        window.location.href = target + "/login";
+      } else {
+        window.location.reload();
+      }
+    }
+  </script>
 </body>
 </html>

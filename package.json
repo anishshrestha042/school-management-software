@@ -4,9 +4,10 @@
   "private": true,
   "description": "Multi-tenant School Management System (SaaS) for Nepal with English & Nepali (Bikram Sambat) support",
   "scripts": {
-    "dev": "next dev",
+    "dev": "next dev --turbopack -H 0.0.0.0",
+    "dev:webpack": "next dev -H 0.0.0.0",
     "build": "next build",
-    "start": "next start",
+    "start": "next start -H 0.0.0.0 -p 3000",
     "lint": "next lint",
     "typecheck": "tsc --noEmit",
     "db:push": "drizzle-kit push",

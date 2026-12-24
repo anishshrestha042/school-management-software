@@ -20,6 +20,8 @@ jobs:
   build-android:
     runs-on: ubuntu-latest
     timeout-minutes: 25
+    permissions:
+      contents: write
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -134,3 +136,18 @@ jobs:
           name: ShikshaHub-app-release-aab
           path: android/app/build/outputs/bundle/release/app-release.aab
           if-no-files-found: error
+
+      - name: Publish direct APK & AAB to GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: latest-android
+          name: ShikshaHub Android App (Direct Download)
+          body: |
+            Direct installable Android files for **ShikshaHub** (no ZIP extraction needed):
+            - **app-release.apk** — Recommended for installing on Android phones.
+            - **app-debug.apk** — Debug build for testing.
+            - **app-release.aab** — Android App Bundle for Google Play Store.
+          files: |
+            android/app/build/outputs/apk/release/app-release.apk
+            android/app/build/outputs/apk/debug/app-debug.apk
+            android/app/build/outputs/bundle/release/app-release.aab

@@ -13,19 +13,21 @@ on:
       - "android/**"
       - "capacitor.config.ts"
       - "capacitor-shell/**"
+      - "scripts/generate-icons.mjs"
       - ".github/workflows/mobile-build.yml"
 
 jobs:
   build-android:
     runs-on: ubuntu-latest
+    timeout-minutes: 25
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Setup Node.js 20
+      - name: Setup Node.js 24
         uses: actions/setup-node@v4
         with:
-          node-version: "20"
+          node-version: "24"
           cache: "npm"
 
       - name: Setup Java 21 (Temurin)
@@ -34,8 +36,27 @@ jobs:
           distribution: "temurin"
           java-version: "21"
 
-      - name: Setup Android SDK
-        uses: android-actions/setup-android@v3
+      - name: Configure Android SDK (using runner SDK)
+        shell: bash
+        run: |
+          SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          echo "ANDROID_HOME=${SDK_ROOT}" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=${SDK_ROOT}" >> "$GITHUB_ENV"
+          SDKMANAGER=$(command -v sdkmanager || find "${SDK_ROOT}/cmdline-tools" -name sdkmanager -type f 2>/dev/null | sort -V | tail -n 1)
+          if [ -z "$SDKMANAGER" ]; then
+            echo "::error::sdkmanager not found under ${SDK_ROOT}"
+            exit 1
+          fi
+          echo "Using sdkmanager: ${SDKMANAGER}"
+          yes | "$SDKMANAGER" --licenses > /dev/null 2>&1 || true
+          COMPILE_SDK=$(grep -E "compileSdkVersion\s*=" android/variables.gradle | grep -oE "[0-9]+" | head -n 1)
+          echo "Detected compileSdkVersion=${COMPILE_SDK}"
+          "$SDKMANAGER" --install "platform-tools" "platforms;android-${COMPILE_SDK}" || true
+          # If exact preview/latest platform isn't published, list available and fall back check
+          if [ ! -d "${SDK_ROOT}/platforms/android-${COMPILE_SDK}" ]; then
+            echo "::warning::platforms;android-${COMPILE_SDK} not found in SDK repo. Available platforms:"
+            "$SDKMANAGER" --list | grep "platforms;android-" | tail -n 10
+          fi
 
       - name: Install dependencies
         run: npm ci
@@ -48,22 +69,68 @@ jobs:
           CAPACITOR_SERVER_URL: ${{ github.event.inputs.server_url || 'https://app.shikshahub.np' }}
         run: npx cap sync android
 
+      - name: Prepare Android signing keystore
+        shell: bash
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          KEYSTORE_PATH="${RUNNER_TEMP}/shikshahub-release.keystore"
+          if [ -n "$ANDROID_KEYSTORE_BASE64" ] && [ -n "$ANDROID_KEYSTORE_PASSWORD" ] && [ -n "$ANDROID_KEY_ALIAS" ]; then
+            echo "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$KEYSTORE_PATH"
+            echo "KEYSTORE_FILE=${KEYSTORE_PATH}" >> "$GITHUB_ENV"
+            echo "KEYSTORE_PASSWORD=${ANDROID_KEYSTORE_PASSWORD}" >> "$GITHUB_ENV"
+            echo "KEY_ALIAS=${ANDROID_KEY_ALIAS}" >> "$GITHUB_ENV"
+            echo "KEY_PASSWORD=${ANDROID_KEY_PASSWORD:-$ANDROID_KEYSTORE_PASSWORD}" >> "$GITHUB_ENV"
+            echo "Using production signing keystore from GitHub Secrets."
+          else
+            TEMP_PASS="ShikshaHubCI_$(date +%s)"
+            keytool -genkeypair -v -keystore "$KEYSTORE_PATH" \
+              -alias shikshahub-ci -keyalg RSA -keysize 2048 -validity 3650 \
+              -storepass "$TEMP_PASS" -keypass "$TEMP_PASS" \
+              -dname "CN=ShikshaHub, OU=Mobile, O=ShikshaHub, L=Kathmandu, S=Bagmati, C=NP" > /dev/null 2>&1
+            echo "::add-mask::${TEMP_PASS}"
+            echo "KEYSTORE_FILE=${KEYSTORE_PATH}" >> "$GITHUB_ENV"
+            echo "KEYSTORE_PASSWORD=${TEMP_PASS}" >> "$GITHUB_ENV"
+            echo "KEY_ALIAS=shikshahub-ci" >> "$GITHUB_ENV"
+            echo "KEY_PASSWORD=${TEMP_PASS}" >> "$GITHUB_ENV"
+            echo "::warning::ANDROID_KEYSTORE_BASE64 secret not set. Signed release artifacts with an ephemeral CI keystore so APK is installable on devices. Add GitHub Secrets before uploading AAB to Google Play Store."
+          fi
+
+      - name: Make gradlew executable
+        run: chmod +x android/gradlew
+
       - name: Build Debug APK
         working-directory: android
-        run: ./gradlew assembleDebug --no-daemon
+        run: ./gradlew assembleDebug --no-daemon --stacktrace
+
+      - name: Build Release APK
+        working-directory: android
+        run: ./gradlew assembleRelease --no-daemon --stacktrace
 
       - name: Build Release AAB (Google Play)
         working-directory: android
-        run: ./gradlew bundleRelease --no-daemon
+        run: ./gradlew bundleRelease --no-daemon --stacktrace
 
       - name: Upload Debug APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: ShikshaHub-debug-apk
+          name: ShikshaHub-app-debug-apk
           path: android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+
+      - name: Upload Release APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ShikshaHub-app-release-apk
+          path: android/app/build/outputs/apk/release/app-release.apk
+          if-no-files-found: error
 
       - name: Upload Release AAB artifact
         uses: actions/upload-artifact@v4
         with:
-          name: ShikshaHub-release-aab
+          name: ShikshaHub-app-release-aab
           path: android/app/build/outputs/bundle/release/app-release.aab
+          if-no-files-found: error
